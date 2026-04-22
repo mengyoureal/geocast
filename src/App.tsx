@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { GoogleMap, useJsApiLoader, Autocomplete } from '@react-google-maps/api';
 import { GoogleGenAI, Modality } from "@google/genai";
 import { 
@@ -90,11 +90,17 @@ export default function App() {
   const [apiStatus, setApiStatus] = useState<{ maps?: string; gemini?: string }>({});
   const [hasInteracted, setHasInteracted] = useState(false);
   const [podcast, setPodcast] = useState<PodcastState>({ status: 'idle' });
+  const podcastRef = useRef<PodcastState>({ status: 'idle' });
   const [isPlaying, setIsPlaying] = useState(false);
   const [mapBaseType, setMapBaseType] = useState<'roadmap' | 'hybrid'>('roadmap');
   
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioBufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
+  // Keep ref in sync for callbacks to avoid stale closures
+  useEffect(() => {
+    podcastRef.current = podcast;
+  }, [podcast]);
 
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'google-map-script',
@@ -127,12 +133,17 @@ export default function App() {
           mapRef.current.setZoom(17);
           mapRef.current.setTilt(45);
         }
+
+        // 如果播客正在生成或者播放中，我们要让用户能“边听边逛”，所以直接中断退出，不要重置原有的状态面板
+        if (podcastRef.current.status !== 'idle') {
+          return;
+        }
         
         setSelectedLocation({ lat, lng, name: place.formatted_address || place.name || "正在解析..." });
         setPodcast({ status: 'idle' });
         
         if (audioBufferSourceRef.current) {
-          audioBufferSourceRef.current.stop();
+          try { audioBufferSourceRef.current.stop(); } catch(e){}
           setIsPlaying(false);
         }
       } else {
@@ -186,12 +197,17 @@ export default function App() {
         mapRef.current.setTilt(45);
       }
 
+      // 如果播客正在生成或者播放中，我们要让用户能“边听边逛”，所以直接中断退出，不要重置原有的状态面板
+      if (podcastRef.current.status !== 'idle') {
+        return;
+      }
+
       setSelectedLocation({ lat, lng, name: "解析具体地址中..." });
       setPodcast({ status: 'idle' });
       
       // Stop any current audio
       if (audioBufferSourceRef.current) {
-        audioBufferSourceRef.current.stop();
+        try { audioBufferSourceRef.current.stop(); } catch(e){}
         setIsPlaying(false);
       }
 
@@ -538,8 +554,16 @@ export default function App() {
           >
             <div className="glass-panel p-8 shadow-[0_-20px_50px_rgba(0,0,0,0.5)]">
               <button 
-                onClick={() => setSelectedLocation(null)}
+                onClick={() => {
+                  setSelectedLocation(null);
+                  setPodcast({ status: 'idle' });
+                  if (audioBufferSourceRef.current) {
+                    try { audioBufferSourceRef.current.stop(); } catch(e){}
+                    setIsPlaying(false);
+                  }
+                }}
                 className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors"
+                title="关闭播客并结束浏览"
               >
                 <X className="w-5 h-5" />
               </button>
