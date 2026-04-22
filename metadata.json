@@ -1,0 +1,6 @@
+{
+  "name": "Location Podcast",
+  "description": "Generate a two-person dialogue podcast about any location you click on the map.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
